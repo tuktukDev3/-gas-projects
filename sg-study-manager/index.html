@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>情報セキュリティマネジメント試験 学習・用語管理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .loading-overlay { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(2px); }
+    @media (max-width: 767px) {
+      input[type="text"], textarea, select {
+        font-size: 16px !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+
+  <!-- ローディング表示 -->
+  <div id="loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center loading-overlay">
+    <div class="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+    <p id="loaderText" class="mt-3 text-sm font-semibold text-slate-700">スプレッドシートと同期中...</p>
+  </div>
+
+  <!-- ヘッダー -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-2 sm:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-[11px] font-bold bg-indigo-500 rounded shrink-0">SG試験</span>
+            <h1 class="text-base sm:text-xl font-bold tracking-tight truncate">情報セキュリティマネジメント学習管理</h1>
+          </div>
+          <p class="hidden sm:block text-xs text-slate-400 mt-0.5">過去問演習分析 ＆ 用語辞書・フラッシュカード連携</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 sm:flex items-center gap-2">
+        <a id="sheetLink" href="#" target="_blank"
+           class="justify-center px-2.5 py-2 sm:py-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg transition flex items-center gap-1">
+          <span>📊 シート</span>
+        </a>
+        <button onclick="openImportModal()"
+                class="justify-center px-2.5 py-2 sm:py-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow transition flex items-center gap-1">
+          <span>＋ CSV取込</span>
+        </button>
+        <button onclick="loadData()"
+                class="justify-center px-2.5 py-2 sm:py-1.5 text-xs font-semibold bg-slate-700 hover:bg-slate-600 rounded-lg transition flex items-center gap-1" title="再読み込み">
+          <span>🔄 更新</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 画面切り替えタブナビゲーション -->
+    <div class="bg-slate-800 border-t border-slate-700">
+      <div class="max-w-7xl mx-auto px-2 sm:px-6 flex">
+        <button id="tabBtn-dashboard" onclick="switchView('dashboard')"
+                class="flex-1 sm:flex-none px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-indigo-400 text-white bg-slate-700/50 transition flex items-center justify-center gap-1.5">
+          <span>📊 演習分析</span>
+        </button>
+        <button id="tabBtn-terms" onclick="switchView('terms')"
+                class="flex-1 sm:flex-none px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5">
+          <span>📖 用語辞書</span>
+          <span id="navTermCount" class="px-1.5 py-0.2 text-[10px] rounded-full bg-indigo-500/80 text-white">0</span>
+        </button>
+        <button id="tabBtn-flashcard" onclick="switchView('flashcard')"
+                class="flex-1 sm:flex-none px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5">
+          <span>⚡ 単語帳テスト</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 同期ステータスバー（全画面共通） -->
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 mt-3 flex justify-end">
+    <div id="syncBadge" class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-medium">
+      ● スプレッドシート同期済み
+    </div>
+  </div>
+
+  <!-- =========================================================
+       VIEW 1: 演習分析・復習ダッシュボード（既存画面＋用語連携）
+       ========================================================= -->
+  <main id="view-dashboard" class="max-w-7xl mx-auto px-3 sm:px-6 mt-3 space-y-4 sm:space-y-6">
+
+    <!-- 学習日フィルターバー -->
+    <div class="bg-white p-3 sm:p-3.5 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2 text-sm w-full sm:w-auto">
+        <span class="font-bold text-slate-700 shrink-0 text-xs sm:text-sm">📅 学習日:</span>
+        <select id="dateFilter" onchange="renderAll()"
+                class="w-full sm:w-auto border border-slate-300 rounded-lg px-3 py-2 sm:py-1.5 text-sm font-medium bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="ALL">すべての学習日</option>
+        </select>
+      </div>
+      <div class="text-xs text-slate-500">
+        💡 復習中に見つけた用語は各問題の <strong>「＋ 用語」</strong> から即登録できます
+      </div>
+    </div>
+
+    <!-- KPI サマリーカード -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      <div class="bg-white p-3.5 sm:p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-1">
+          <span class="text-[11px] sm:text-xs font-bold text-slate-500">全体正答率</span>
+          <span id="passBadge" class="text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded-full"></span>
+        </div>
+        <div class="mt-1.5 sm:mt-2 flex items-baseline gap-1.5">
+          <span id="kpiRate" class="text-2xl sm:text-3xl font-extrabold text-slate-900">--%</span>
+          <span id="kpiFraction" class="text-[11px] sm:text-xs text-slate-500">(--/--)</span>
+        </div>
+        <div class="w-full bg-slate-100 h-2 rounded-full mt-2.5 overflow-hidden">
+          <div id="kpiRateBar" class="h-full bg-indigo-600 transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="bg-white p-3.5 sm:p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+        <span class="text-[11px] sm:text-xs font-bold text-slate-500">正解数 (○)</span>
+        <div class="mt-1.5 sm:mt-2 flex items-baseline gap-1.5">
+          <span id="kpiCorrect" class="text-2xl sm:text-3xl font-extrabold text-emerald-600">--</span>
+          <span class="text-xs sm:text-sm font-semibold text-slate-500">問</span>
+        </div>
+        <p class="text-[11px] sm:text-xs text-slate-400 mt-2.5">定着済み・得点源</p>
+      </div>
+
+      <div class="bg-white p-3.5 sm:p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+        <span class="text-[11px] sm:text-xs font-bold text-slate-500">不正解数 (×)</span>
+        <div class="mt-1.5 sm:mt-2 flex items-baseline gap-1.5">
+          <span id="kpiWrong" class="text-2xl sm:text-3xl font-extrabold text-rose-600">--</span>
+          <span class="text-xs sm:text-sm font-semibold text-slate-500">問</span>
+        </div>
+        <p id="kpiUnreviewed" class="text-[11px] sm:text-xs text-rose-600 font-bold mt-2.5">未復習: --問</p>
+      </div>
+
+      <div class="bg-white p-3.5 sm:p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+        <span class="text-[11px] sm:text-xs font-bold text-slate-500">不正解の復習進捗</span>
+        <div class="mt-1.5 sm:mt-2 flex items-baseline gap-1.5">
+          <span id="kpiReviewRate" class="text-2xl sm:text-3xl font-extrabold text-indigo-600">--%</span>
+          <span id="kpiReviewFraction" class="text-[11px] sm:text-xs text-slate-500">(--/--)</span>
+        </div>
+        <div class="w-full bg-slate-100 h-2 rounded-full mt-2.5 overflow-hidden">
+          <div id="kpiReviewBar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- チャート & カテゴリ分析 -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+      <div class="lg:col-span-5 bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">分野別 正答率・問題数バランス</h2>
+          <p class="text-xs text-slate-500 mb-3 sm:mb-4">テクノロジ・マネジメント・ストラテジの得点状況</p>
+          <div class="h-48 sm:h-56">
+            <canvas id="fieldChart"></canvas>
+          </div>
+        </div>
+        <div id="fieldSummaryList" class="mt-3 sm:mt-4 space-y-2 border-t border-slate-100 pt-3"></div>
+      </div>
+
+      <div class="lg:col-span-7 bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">カテゴリ別 正答率（弱点優先）</h2>
+            <p class="text-[11px] sm:text-xs text-slate-500">タップすると下の問題一覧を絞り込みます</p>
+          </div>
+          <span class="text-[11px] bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded font-semibold">
+            60%未満 = 要対策
+          </span>
+        </div>
+        <div class="overflow-x-auto max-h-72 sm:max-h-80">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 sticky top-0 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-2 sm:px-3 font-bold">分野</th>
+                <th class="py-2 px-2 sm:px-3 font-bold">中分類 / 大分類</th>
+                <th class="py-2 px-2 sm:px-3 font-bold text-right">正答</th>
+                <th class="py-2 px-2 sm:px-3 font-bold w-24 sm:w-36">正答率</th>
+              </tr>
+            </thead>
+            <tbody id="categoryTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 問題一覧 & 復習管理セクション -->
+    <section class="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-200">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">演習問題一覧・復習メモ＆用語紐づけ</h2>
+          <p class="text-xs text-slate-500">変更内容はスプレッドシートへ自動保存されます</p>
+        </div>
+        <button onclick="resetFilters()" class="text-xs text-indigo-600 hover:underline font-bold py-1 px-2">
+          フィルター解除
+        </button>
+      </div>
+
+      <!-- フィルターコントロール -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3 mb-4 bg-slate-50 p-3 rounded-lg border border-slate-200">
+        <select id="filterResult" onchange="renderTable()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+          <option value="ALL">正誤: すべて</option>
+          <option value="×">不正解 (×) のみ</option>
+          <option value="○">正解 (○) のみ</option>
+        </select>
+
+        <select id="filterField" onchange="renderTable()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+          <option value="ALL">分野: すべて</option>
+        </select>
+
+        <select id="filterMajor" onchange="renderTable()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+          <option value="ALL">大分類: すべて</option>
+        </select>
+
+        <label class="flex items-center gap-2.5 px-3 py-2.5 sm:py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium cursor-pointer">
+          <input type="checkbox" id="filterUnreviewedOnly" onchange="renderTable()" class="w-4 h-4 rounded text-indigo-600">
+          <span>未復習の不正解のみ</span>
+        </label>
+
+        <input type="text" id="filterKeyword" oninput="renderTable()" placeholder="問題名・中分類・メモ検索..."
+               class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+      </div>
+
+      <!-- 【スマホ表示用】カード型リスト -->
+      <div id="questionCardList" class="md:hidden space-y-3"></div>
+
+      <!-- 【PC・タブレット表示用】テーブル -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+            <tr>
+              <th class="py-3 px-3 font-bold w-14">No.</th>
+              <th class="py-3 px-3 font-bold w-16 text-center">正誤</th>
+              <th class="py-3 px-3 font-bold">分野 / カテゴリ</th>
+              <th class="py-3 px-3 font-bold">出典 ＆ 紐づき用語</th>
+              <th class="py-3 px-3 font-bold w-24 text-center">復習完了</th>
+              <th class="py-3 px-3 font-bold min-w-[220px]">復習メモ（自動保存）</th>
+            </tr>
+          </thead>
+          <tbody id="questionTableBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+
+      <div id="emptyState" class="hidden py-10 text-center text-sm text-slate-500">
+        条件に一致する問題がありません。
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       VIEW 2: 用語管理・辞書ビュー（新規画面）
+       ========================================================= -->
+  <main id="view-terms" class="hidden max-w-7xl mx-auto px-3 sm:px-6 mt-3 space-y-4 sm:space-y-6">
+
+    <!-- 用語サマリーKPI ＋ 新規追加ボタン -->
+    <section class="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="grid grid-cols-4 gap-2 sm:gap-6 text-center sm:text-left">
+        <div>
+          <span class="text-[11px] font-bold text-slate-400 block">総登録数</span>
+          <span id="termKpiTotal" class="text-xl sm:text-2xl font-extrabold text-slate-900">0</span>
+        </div>
+        <div>
+          <span class="text-[11px] font-bold text-rose-500 block">要復習</span>
+          <span id="termKpiWeak" class="text-xl sm:text-2xl font-extrabold text-rose-600">0</span>
+        </div>
+        <div>
+          <span class="text-[11px] font-bold text-amber-500 block">曖昧</span>
+          <span id="termKpiVague" class="text-xl sm:text-2xl font-extrabold text-amber-600">0</span>
+        </div>
+        <div>
+          <span class="text-[11px] font-bold text-emerald-500 block">定着済</span>
+          <span id="termKpiMastered" class="text-xl sm:text-2xl font-extrabold text-emerald-600">0</span>
+        </div>
+      </div>
+
+      <button onclick="openTermModal()"
+              class="w-full sm:w-auto px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold rounded-xl shadow transition flex items-center justify-center gap-1.5">
+        <span>＋ 新しい用語を登録</span>
+      </button>
+    </section>
+
+    <!-- 用語フィルター＆一覧 -->
+    <section class="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold text-slate-800">登録用語一覧（別シート「用語管理」同期）</h2>
+        <button onclick="resetTermFilters()" class="text-xs text-indigo-600 hover:underline font-bold">
+          フィルター解除
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-4 bg-slate-50 p-3 rounded-lg border border-slate-200">
+        <select id="termFilterLevel" onchange="renderTermsView()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+          <option value="ALL">理解度: すべて</option>
+          <option value="WEAK_OR_VAGUE">要復習 ＋ 曖昧のみ</option>
+          <option value="要復習">🔴 要復習のみ</option>
+          <option value="曖昧">🟡 曖昧のみ</option>
+          <option value="定着済">🟢 定着済のみ</option>
+        </select>
+
+        <select id="termFilterField" onchange="renderTermsView()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+          <option value="ALL">分野: すべて</option>
+          <option value="テクノロジ系">テクノロジ系</option>
+          <option value="マネジメント系">マネジメント系</option>
+          <option value="ストラテジ系">ストラテジ系</option>
+        </select>
+
+        <label class="flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium cursor-pointer">
+          <input type="checkbox" id="termFilterFrequent" onchange="renderTermsView()" class="w-4 h-4 rounded text-indigo-600">
+          <span>頻出用語のみ（2問以上出現）</span>
+        </label>
+
+        <input type="text" id="termFilterKeyword" oninput="renderTermsView()" placeholder="用語名・解説・出典を検索..."
+               class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white">
+      </div>
+
+      <!-- スマホ用カードリスト -->
+      <div id="termCardList" class="md:hidden space-y-3"></div>
+
+      <!-- PC用テーブル -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead class="bg-slate-100 text-slate-700 border-b border-slate-200">
+            <tr>
+              <th class="py-3 px-3 font-bold w-20">ID</th>
+              <th class="py-3 px-3 font-bold w-48">用語名</th>
+              <th class="py-3 px-3 font-bold">意味・試験ポイント</th>
+              <th class="py-3 px-3 font-bold w-44">分類 / 関連出典</th>
+              <th class="py-3 px-3 font-bold w-32 text-center">理解度</th>
+              <th class="py-3 px-3 font-bold w-24 text-center">操作</th>
+            </tr>
+          </thead>
+          <tbody id="termTableBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+
+      <div id="termEmptyState" class="hidden py-10 text-center text-sm text-slate-500">
+        登録されている用語がありません。「＋ 新しい用語を登録」または演習分析画面から追加してください。
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       VIEW 3: フラッシュカード暗記モード（新規画面）
+       ========================================================= -->
+  <main id="view-flashcard" class="hidden max-w-2xl mx-auto px-3 sm:px-6 mt-3 space-y-4">
+    <!-- 出題設定バー -->
+    <div class="bg-white p-3.5 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <select id="fcFilterLevel" onchange="initFlashcards()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-50">
+          <option value="WEAK_OR_VAGUE">対象: 要復習 ＋ 曖昧</option>
+          <option value="要復習">対象: 🔴 要復習のみ</option>
+          <option value="ALL">対象: すべての用語</option>
+        </select>
+        <select id="fcFilterField" onchange="initFlashcards()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold bg-slate-50">
+          <option value="ALL">分野: すべて</option>
+          <option value="テクノロジ系">テクノロジ系</option>
+          <option value="マネジメント系">マネジメント系</option>
+          <option value="ストラテジ系">ストラテジ系</option>
+        </select>
+      </div>
+      <button onclick="initFlashcards(true)" class="px-3 py-1.5 text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg">
+        🔀 シャッフル
+      </button>
+    </div>
+
+    <!-- 進捗バー -->
+    <div id="fcProgressWrap" class="space-y-1">
+      <div class="flex justify-between text-xs font-bold text-slate-500">
+        <span id="fcCounter">0 / 0 枚目</span>
+        <span id="fcCurrentLevelBadge"></span>
+      </div>
+      <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+        <div id="fcProgressBar" class="h-full bg-indigo-600 transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- カード本体 -->
+    <div id="fcCardArea">
+      <div onclick="flipFlashcard()"
+           class="bg-white rounded-2xl shadow-md border-2 border-slate-200 hover:border-indigo-300 p-6 sm:p-8 min-h-[280px] sm:min-h-[320px] flex flex-col justify-between cursor-pointer transition select-none">
+        <div class="flex items-center justify-between gap-2">
+          <span id="fcFieldBadge" class="text-xs font-bold px-2.5 py-1 rounded-md bg-slate-100 text-slate-600">--</span>
+          <span id="fcFreqBadge" class="text-xs font-bold text-indigo-600"></span>
+        </div>
+
+        <div class="my-auto py-6 text-center">
+          <p class="text-[11px] font-bold text-slate-400 mb-2">用語</p>
+          <h3 id="fcTermName" class="text-2xl sm:text-3xl font-extrabold text-slate-900 break-words">--</h3>
+
+          <!-- 裏面（答え・解説） -->
+          <div id="fcBackContent" class="hidden mt-6 pt-6 border-t border-slate-200 text-left space-y-3">
+            <div>
+              <span class="text-[11px] font-bold text-indigo-600 block mb-1">💡 意味・試験ポイント</span>
+              <p id="fcTermMeaning" class="text-sm sm:text-base text-slate-800 whitespace-pre-wrap leading-relaxed">--</p>
+            </div>
+            <div id="fcSourceWrap" class="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-lg">
+              <span class="font-bold">関連出典:</span> <span id="fcTermSource">--</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="fcTapHint" class="text-center text-xs font-bold text-indigo-500 animate-pulse">
+          👆 カードをタップして意味を表示
+        </div>
+      </div>
+
+      <!-- 理解度更新アクションボタン -->
+      <div class="grid grid-cols-3 gap-2.5 mt-4">
+        <button onclick="answerFlashcard('要復習')"
+                class="py-3 px-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs sm:text-sm flex flex-col items-center gap-1 transition">
+          <span>🔴 まだ無理</span>
+          <span class="text-[10px] font-normal opacity-80">要復習にする</span>
+        </button>
+        <button onclick="answerFlashcard('曖昧')"
+                class="py-3 px-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 font-bold text-xs sm:text-sm flex flex-col items-center gap-1 transition">
+          <span>🟡 微妙</span>
+          <span class="text-[10px] font-normal opacity-80">曖昧にする</span>
+        </button>
+        <button onclick="answerFlashcard('定着済')"
+                class="py-3 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 font-bold text-xs sm:text-sm flex flex-col items-center gap-1 transition">
+          <span>🟢 完璧！</span>
+          <span class="text-[10px] font-normal opacity-80">定着済にする</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 完了・空状態 -->
+    <div id="fcEmptyArea" class="hidden bg-white rounded-2xl p-8 text-center border border-slate-200 shadow-sm space-y-3">
+      <div class="text-4xl">🎉</div>
+      <h3 class="text-base font-bold text-slate-800">出題対象のカードがありません！</h3>
+      <p class="text-xs text-slate-500">条件を変更するか、演習問題の復習から新しい用語を登録しましょう。</p>
+      <button onclick="initFlashcards(true)" class="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg">
+        最初からやり直す
+      </button>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       MODAL 1: 用語登録・編集モーダル
+       ========================================================= -->
+  <div id="termModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl space-y-4 my-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="termModalTitle" class="text-base font-bold text-slate-900">用語を登録する</h3>
+        <button onclick="closeTermModal()" class="text-slate-400 hover:text-slate-600 p-1 text-lg font-bold">✕</button>
+      </div>
+
+      <input type="hidden" id="tmEditId" value="">
+      <input type="hidden" id="tmQuestionNo" value="">
+      <input type="hidden" id="tmSource" value="">
+
+      <!-- 紐づけ元問題バッジ（問題一覧から開いた場合） -->
+      <div id="tmLinkedBanner" class="hidden bg-indigo-50 border border-indigo-200 rounded-lg p-2.5 text-xs text-indigo-800 flex items-center justify-between">
+        <div>
+          <span class="font-bold">📌 紐づけ問題:</span> <span id="tmLinkedText"></span>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">用語名 <span class="text-rose-500">*</span></label>
+          <input type="text" id="tmName" placeholder="例: SPF, リスク受容, WAF..."
+                 class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <p class="text-[11px] text-slate-400 mt-1">※既に同じ用語が登録済みの場合は自動で統合されます</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">意味・試験でのポイント</label>
+          <textarea id="tmMeaning" rows="3" placeholder="例: 送信元ドメインのなりすまし対策。DNSのTXTレコードに送信許可サーバを定義する。"
+                    class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">分野</label>
+            <select id="tmField" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white">
+              <option value="テクノロジ系">テクノロジ系</option>
+              <option value="マネジメント系">マネジメント系</option>
+              <option value="ストラテジ系">ストラテジ系</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">大分類</label>
+            <input type="text" id="tmMajor" placeholder="例: 情報セキュリティ"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">中分類</label>
+            <input type="text" id="tmMinor" placeholder="例: セキュリティ"
+                   class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">現在の理解度</label>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <label class="flex items-center justify-center gap-1.5 p-2.5 border rounded-lg cursor-pointer hover:bg-slate-50">
+              <input type="radio" name="tmLevel" value="要復習" checked>
+              <span class="font-bold text-rose-600">🔴 要復習</span>
+            </label>
+            <label class="flex items-center justify-center gap-1.5 p-2.5 border rounded-lg cursor-pointer hover:bg-slate-50">
+              <input type="radio" name="tmLevel" value="曖昧">
+              <span class="font-bold text-amber-600">🟡 曖昧</span>
+            </label>
+            <label class="flex items-center justify-center gap-1.5 p-2.5 border rounded-lg cursor-pointer hover:bg-slate-50">
+              <input type="radio" name="tmLevel" value="定着済">
+              <span class="font-bold text-emerald-600">🟢 定着済</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button onclick="closeTermModal()" class="px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">キャンセル</button>
+        <button onclick="submitTermModal()" class="px-5 py-2.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg shadow">
+          保存する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: CSVインポートモーダル（既存）
+       ========================================================= -->
+  <div id="importModal" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-900">CSVレポートを取り込む</h3>
+        <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-600 p-1 text-lg font-bold">✕</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        過去問道場などから出力した演習レポートCSV（<code>No.,正誤,分野名,大分類,中分類,出典,学習日</code>）を選択してください。
+      </p>
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-slate-700">取り込みモード</label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-2.5 p-3 border rounded-lg cursor-pointer hover:bg-slate-50">
+            <input type="radio" name="importMode" value="append" checked class="w-4 h-4">
+            <span><strong>追記する</strong>（既存データを保持）</span>
+          </label>
+          <label class="flex items-center gap-2.5 p-3 border rounded-lg cursor-pointer hover:bg-slate-50">
+            <input type="radio" name="importMode" value="replace" class="w-4 h-4">
+            <span><strong>上書き置換</strong>（シートを初期化）</span>
+          </label>
+        </div>
+      </div>
+      <div>
+        <input type="file" id="csvFileInput" accept=".csv"
+               class="block w-full text-xs text-slate-600 file:mr-3 file:py-2.5 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeImportModal()" class="px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">キャンセル</button>
+        <button onclick="handleCsvUpload()" class="px-4 py-2.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg shadow">
+          インポート実行
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allRecords = [];
+    let allTerms = [];
+    let fieldChartInstance = null;
+    let loadTimeoutId = null;
+    let currentView = 'dashboard';
+
+    // フラッシュカード用ステート
+    let fcDeck = [];
+    let fcIndex = 0;
+    let fcFlipped = false;
+
+    window.addEventListener('DOMContentLoaded', loadData);
+
+    function showLoader(text) {
+      document.getElementById('loaderText').textContent = text || '処理中...';
+      document.getElementById('loader').classList.remove('hidden');
+    }
+
+    function hideLoader() {
+      document.getElementById('loader').classList.add('hidden');
+    }
+
+    function setSyncStatus(text, isSaving = false) {
+      const badge = document.getElementById('syncBadge');
+      badge.textContent = text;
+      badge.className = isSaving
+        ? 'text-xs text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full font-medium'
+        : 'text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-medium';
+    }
+
+    // タブ画面切り替え
+    function switchView(viewName) {
+      currentView = viewName;
+      ['dashboard', 'terms', 'flashcard'].forEach(v => {
+        const el = document.getElementById('view-' + v);
+        const btn = document.getElementById('tabBtn-' + v);
+        if (v === viewName) {
+          el.classList.remove('hidden');
+          btn.className = 'flex-1 sm:flex-none px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-indigo-400 text-white bg-slate-700/50 transition flex items-center justify-center gap-1.5';
+        } else {
+          el.classList.add('hidden');
+          btn.className = 'flex-1 sm:flex-none px-3 sm:px-5 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-300 hover:text-white transition flex items-center justify-center gap-1.5';
+        }
+      });
+
+      if (viewName === 'terms') renderTermsView();
+      if (viewName === 'flashcard') initFlashcards();
+    }
+
+    function loadData() {
+      showLoader('スプレッドシートからデータを読み込み中...');
+
+      if (loadTimeoutId) clearTimeout(loadTimeoutId);
+      loadTimeoutId = setTimeout(() => {
+        hideLoader();
+        setSyncStatus('⚠️ 応答タイムアウト（「更新」を押してください）', true);
+      }, 15000);
+
+      google.script.run
+        .withSuccessHandler(res => {
+          clearTimeout(loadTimeoutId);
+          allRecords = (res && res.records) ? res.records : [];
+          allTerms = (res && res.terms) ? res.terms : [];
+          if (res && res.sheetUrl) {
+            document.getElementById('sheetLink').href = res.sheetUrl;
+          }
+          document.getElementById('navTermCount').textContent = allTerms.length;
+          populateFilterOptions();
+          renderAll();
+          renderTermsView();
+          hideLoader();
+          setSyncStatus(`● 同期完了 (問題:${allRecords.length}件 / 用語:${allTerms.length}語)`);
+        })
+        .withFailureHandler(err => {
+          clearTimeout(loadTimeoutId);
+          hideLoader();
+          setSyncStatus('⚠️ 読み込みエラー', true);
+          alert('読み込みエラー: ' + (err ? err.message : '不明なエラー'));
+        })
+        .getDashboardData();
+    }
+
+    function populateFilterOptions() {
+      const dates = [...new Set(allRecords.map(r => r.date).filter(Boolean))].sort().reverse();
+      const dateSel = document.getElementById('dateFilter');
+      const currentVal = dateSel.value;
+      dateSel.innerHTML = '<option value="ALL">すべての学習日</option>' +
+        dates.map(d => `<option value="${d}">${d}</option>`).join('');
+      if (dates.includes(currentVal)) dateSel.value = currentVal;
+
+      const fields = [...new Set(allRecords.map(r => r.field).filter(Boolean))];
+      document.getElementById('filterField').innerHTML = '<option value="ALL">分野: すべて</option>' +
+        fields.map(f => `<option value="${f}">${f}</option>`).join('');
+
+      const majors = [...new Set(allRecords.map(r => r.major).filter(Boolean))];
+      document.getElementById('filterMajor').innerHTML = '<option value="ALL">大分類: すべて</option>' +
+        majors.map(m => `<option value="${m}">${m}</option>`).join('');
+    }
+
+    function getDateFilteredRecords() {
+      const selectedDate = document.getElementById('dateFilter').value;
+      if (selectedDate === 'ALL') return allRecords;
+      return allRecords.filter(r => r.date === selectedDate);
+    }
+
+    function renderAll() {
+      const records = getDateFilteredRecords();
+      renderKPIs(records);
+      renderFieldAnalysis(records);
+      renderCategoryTable(records);
+      renderTable();
+    }
+
+    function renderKPIs(records) {
+      const total = records.length;
+      const correct = records.filter(r => r.result === '○').length;
+      const wrongList = records.filter(r => r.result === '×');
+      const wrong = wrongList.length;
+      const rate = total > 0 ? ((correct / total) * 100).toFixed(1) : '0.0';
+
+      document.getElementById('kpiRate').textContent = `${rate}%`;
+      document.getElementById('kpiFraction').textContent = `(${correct}/${total}問)`;
+      document.getElementById('kpiRateBar').style.width = `${rate}%`;
+
+      const passBadge = document.getElementById('passBadge');
+      if (total === 0) {
+        passBadge.textContent = 'データなし';
+        passBadge.className = 'text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500';
+      } else if (parseFloat(rate) >= 60) {
+        passBadge.textContent = '合格基準クリア';
+        passBadge.className = 'text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+      } else {
+        passBadge.textContent = '基準60%未満';
+        passBadge.className = 'text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700';
+      }
+
+      document.getElementById('kpiCorrect').textContent = correct;
+      document.getElementById('kpiWrong').textContent = wrong;
+
+      const reviewedWrong = wrongList.filter(r => r.reviewed).length;
+      const unreviewedWrong = wrong - reviewedWrong;
+      const reviewRate = wrong > 0 ? Math.round((reviewedWrong / wrong) * 100) : 100;
+
+      document.getElementById('kpiUnreviewed').textContent = `未復習: ${unreviewedWrong}問`;
+      document.getElementById('kpiReviewRate').textContent = `${reviewRate}%`;
+      document.getElementById('kpiReviewFraction').textContent = `(${reviewedWrong}/${wrong}問)`;
+      document.getElementById('kpiReviewBar').style.width = `${reviewRate}%`;
+    }
+
+    function renderFieldAnalysis(records) {
+      const fieldOrder = ['テクノロジ系', 'マネジメント系', 'ストラテジ系'];
+      const stats = fieldOrder.map(name => {
+        const sub = records.filter(r => r.field === name);
+        const ok = sub.filter(r => r.result === '○').length;
+        const rate = sub.length > 0 ? Math.round((ok / sub.length) * 100) : 0;
+        return { name, total: sub.length, ok, rate };
+      });
+
+      const ctx = document.getElementById('fieldChart').getContext('2d');
+      if (fieldChartInstance) fieldChartInstance.destroy();
+
+      fieldChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: stats.map(s => s.name.replace('系', '')),
+          datasets: [{
+            label: '正答率 (%)',
+            data: stats.map(s => s.rate),
+            backgroundColor: stats.map(s => s.rate >= 60 ? '#4f46e5' : '#e11d48'),
+            borderRadius: 6,
+            barThickness: 28
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%' } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      document.getElementById('fieldSummaryList').innerHTML = stats.map(s => `
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-slate-700">${s.name}</span>
+          <span class="text-slate-600">${s.ok}/${s.total}問 (<strong class="${s.rate >= 60 ? 'text-indigo-600' : 'text-rose-600'}">${s.rate}%</strong>)</span>
+        </div>
+      `).join('');
+    }
+
+    function renderCategoryTable(records) {
+      const map = {};
+      records.forEach(r => {
+        const key = `${r.field}__${r.major}__${r.minor}`;
+        if (!map[key]) {
+          map[key] = { field: r.field, major: r.major, minor: r.minor, total: 0, ok: 0 };
+        }
+        map[key].total++;
+        if (r.result === '○') map[key].ok++;
+      });
+
+      const list = Object.values(map).map(item => ({
+        ...item,
+        rate: Math.round((item.ok / item.total) * 100)
+      })).sort((a, b) => a.rate - b.rate || b.total - a.total);
+
+      const tbody = document.getElementById('categoryTableBody');
+      tbody.innerHTML = list.map(item => {
+        const isWeak = item.rate < 60;
+        return `
+          <tr onclick="filterByCategory('${item.field}', '${item.major}')"
+              class="cursor-pointer hover:bg-indigo-50/70 active:bg-indigo-100 transition ${isWeak ? 'bg-rose-50/40' : ''}">
+            <td class="py-2.5 px-2 sm:px-3 text-slate-500 whitespace-nowrap">${item.field.replace('系', '')}</td>
+            <td class="py-2.5 px-2 sm:px-3">
+              <div class="font-bold text-slate-800">${item.minor}</div>
+              <div class="text-[11px] text-slate-400">${item.major}</div>
+            </td>
+            <td class="py-2.5 px-2 sm:px-3 text-right font-medium text-slate-700 whitespace-nowrap">${item.ok}/${item.total}</td>
+            <td class="py-2.5 px-2 sm:px-3">
+              <div class="flex items-center gap-1.5 sm:gap-2">
+                <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div class="h-full ${isWeak ? 'bg-rose-500' : 'bg-emerald-500'}" style="width: ${item.rate}%"></div>
+                </div>
+                <span class="font-bold w-8 sm:w-9 text-right ${isWeak ? 'text-rose-600' : 'text-emerald-700'}">${item.rate}%</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function filterByCategory(field, major) {
+      document.getElementById('filterField').value = field;
+      document.getElementById('filterMajor').value = major;
+      renderTable();
+      const targetEl = window.innerWidth < 768
+        ? document.getElementById('questionCardList')
+        : document.getElementById('questionTableBody');
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function resetFilters() {
+      document.getElementById('filterResult').value = 'ALL';
+      document.getElementById('filterField').value = 'ALL';
+      document.getElementById('filterMajor').value = 'ALL';
+      document.getElementById('filterUnreviewedOnly').checked = false;
+      document.getElementById('filterKeyword').value = '';
+      renderTable();
+    }
+
+    // 問題No.に紐づいている用語を取得
+// 出典文字列の表記ゆれを吸収して正規化する
+// 出典文字列を正規化して照合用キーを作る（「令和6年春期 問3」や「令和6年度 科目A 問3」などの表記ゆれを吸収）
+    function normalizeSourceKey(str) {
+      return String(str || '')
+        .replace(/情報セキュリティマネジメント(試験)?/g, '')
+        .replace(/科目[AB]/g, '')
+        .replace(/[\s ]+/g, '')
+        .trim()
+        .toLowerCase();
+    }
+
+    // 案2: 正規化キー ＋ 分野一致で厳密に紐づく用語を取得（番号フォールバックなし）
+    function getTermsForQuestion(record) {
+      if (!record) return [];
+      const targetKey = normalizeSourceKey(record.title);
+      if (!targetKey) return [];
+
+      const recField = String(record.field || '').trim();
+
+      return allTerms.filter(t => {
+        const rawSources = String(t.sources || '').trim();
+        if (!rawSources) return false;
+
+        if (recField && t.field && String(t.field).trim() !== recField) {
+          return false;
+        }
+
+        const sourceKeys = rawSources
+          .split(',')
+          .map(s => normalizeSourceKey(s))
+          .filter(Boolean);
+
+        return sourceKeys.includes(targetKey);
+      });
+    }
+
+    function renderTable() {
+      const baseRecords = getDateFilteredRecords();
+      const resFilter = document.getElementById('filterResult').value;
+      const fieldFilter = document.getElementById('filterField').value;
+      const majorFilter = document.getElementById('filterMajor').value;
+      const unreviewedOnly = document.getElementById('filterUnreviewedOnly').checked;
+      const keyword = document.getElementById('filterKeyword').value.trim().toLowerCase();
+
+      const filtered = baseRecords.filter(r => {
+        if (resFilter !== 'ALL' && r.result !== resFilter) return false;
+        if (fieldFilter !== 'ALL' && r.field !== fieldFilter) return false;
+        if (majorFilter !== 'ALL' && r.major !== majorFilter) return false;
+        if (unreviewedOnly && !(r.result === '×' && !r.reviewed)) return false;
+        if (keyword) {
+          const target = `${r.title} ${r.minor} ${r.major} ${r.memo}`.toLowerCase();
+          if (!target.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('questionTableBody');
+      const cardList = document.getElementById('questionCardList');
+      const emptyState = document.getElementById('emptyState');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        cardList.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      // 1. PC用テーブル描画
+      tbody.innerHTML = filtered.map(r => {
+        const isOk = r.result === '○';
+        const linkedTerms = getTermsForQuestion(r);
+        const termChips = linkedTerms.map(t =>
+          `<button onclick="openEditTermModal('${t.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100">
+            🏷️ ${escapeHtml(t.name)}
+          </button>`
+        ).join('');
+
+        return `
+          <tr class="hover:bg-slate-50 transition ${!isOk && !r.reviewed ? 'bg-rose-50/30' : ''}">
+            <td class="py-3 px-3 font-semibold text-slate-600">${r.no}</td>
+            <td class="py-3 px-3 text-center">
+              <span class="inline-flex items-center justify-center w-7 h-7 rounded-full font-extrabold text-xs
+                ${isOk ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                ${r.result}
+              </span>
+            </td>
+            <td class="py-3 px-3">
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">${r.field}</span>
+              <div class="text-xs font-bold text-slate-800 mt-1">${r.minor} <span class="font-normal text-slate-400">(${r.major})</span></div>
+            </td>
+            <td class="py-3 px-3">
+              ${r.url
+                ? `<a href="${r.url}" target="_blank" rel="noopener noreferrer"
+                      class="text-indigo-600 hover:text-indigo-800 font-bold underline decoration-indigo-300 underline-offset-2 inline-flex items-center gap-1">
+                     <span>${r.title}</span>
+                     <span class="text-xs">↗</span>
+                   </a>`
+                : `<span class="font-medium text-slate-700">${r.title}</span>`
+              }
+              <div class="text-[11px] text-slate-400 mt-0.5">学習日: ${r.date}</div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                ${termChips}
+                <button onclick="openTermFromQuestion(${r.rowIndex})"
+                        class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 hover:bg-indigo-600 hover:text-white text-slate-700 transition">
+                  ＋ 用語
+                </button>
+              </div>
+            </td>
+            <td class="py-3 px-3 text-center">
+              <input type="checkbox" ${r.reviewed ? 'checked' : ''}
+                     onchange="onToggleReview(${r.rowIndex}, this.checked)"
+                     class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+            </td>
+            <td class="py-3 px-3">
+              <input type="text" value="${escapeHtml(r.memo)}"
+                     placeholder="間違えた理由やキーワード..."
+                     onchange="onSaveMemo(${r.rowIndex}, this.value)"
+                     class="w-full border border-slate-200 focus:border-indigo-500 rounded-md px-2.5 py-1.5 text-xs bg-white focus:outline-none">
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // 2. スマホ用カードリスト描画
+      cardList.innerHTML = filtered.map(r => {
+        const isOk = r.result === '○';
+        const linkedTerms = getTermsForQuestion(r);
+        const termChips = linkedTerms.map(t =>
+          `<button onclick="openEditTermModal('${t.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            🏷️ ${escapeHtml(t.name)}
+          </button>`
+        ).join('');
+
+        return `
+          <div class="border rounded-xl p-3.5 shadow-sm transition ${!isOk && !r.reviewed ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-full font-extrabold text-sm shrink-0
+                  ${isOk ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">
+                  ${r.result}
+                </span>
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-bold text-slate-500">No.${r.no}</span>
+                    <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${r.field}</span>
+                  </div>
+                  <div class="mt-0.5">
+                    ${r.url
+                      ? `<a href="${r.url}" target="_blank" rel="noopener noreferrer"
+                            class="text-sm font-bold text-indigo-600 underline decoration-indigo-300 underline-offset-2 inline-flex items-center gap-1">
+                           <span>${r.title}</span>
+                           <span>↗</span>
+                         </a>`
+                      : `<span class="text-sm font-bold text-slate-800">${r.title}</span>`
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer shrink-0 select-none
+                ${r.reviewed ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-slate-50 border-slate-300 text-slate-600'}">
+                <input type="checkbox" ${r.reviewed ? 'checked' : ''}
+                       onchange="onToggleReview(${r.rowIndex}, this.checked)"
+                       class="w-4 h-4 rounded text-indigo-600">
+                <span>復習済</span>
+              </label>
+            </div>
+
+            <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+              <span>${r.major} ＞ <strong class="text-slate-700">${r.minor}</strong></span>
+              <span>${r.date}</span>
+            </div>
+
+            <!-- 紐づき用語チップ ＆ 追加ボタン -->
+            <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+              ${termChips}
+              <button onclick="openTermFromQuestion(${r.rowIndex})"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+                ＋ 用語登録
+              </button>
+            </div>
+
+            <div class="mt-2.5">
+              <input type="text" value="${escapeHtml(r.memo)}"
+                     placeholder="復習メモ（自動保存）..."
+                     onchange="onSaveMemo(${r.rowIndex}, this.value)"
+                     class="w-full border border-slate-200 focus:border-indigo-500 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none">
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function onToggleReview(rowIndex, isChecked) {
+      const target = allRecords.find(r => r.rowIndex === rowIndex);
+      if (target) target.reviewed = isChecked;
+      renderKPIs(getDateFilteredRecords());
+      renderTable();
+
+      setSyncStatus('⏳ スプレッドシートへ保存中...', true);
+      google.script.run
+        .withSuccessHandler(() => setSyncStatus('● 復習ステータスを保存しました'))
+        .withFailureHandler(err => {
+          setSyncStatus('⚠️ 保存失敗', true);
+          alert('保存エラー: ' + err.message);
+        })
+        .updateReviewStatus(rowIndex, isChecked);
+    }
+
+    function onSaveMemo(rowIndex, memoText) {
+      const target = allRecords.find(r => r.rowIndex === rowIndex);
+      if (target) target.memo = memoText;
+
+      setSyncStatus('⏳ メモを保存中...', true);
+      google.script.run
+        .withSuccessHandler(() => setSyncStatus('● メモをスプレッドシートへ保存しました'))
+        .withFailureHandler(err => {
+          setSyncStatus('⚠️ 保存失敗', true);
+          alert('メモ保存エラー: ' + err.message);
+        })
+        .updateMemo(rowIndex, memoText);
+    }
+
+    // =========================================================
+    // VIEW 2: 用語管理・辞書ビューロジック
+    // =========================================================
+    function resetTermFilters() {
+      document.getElementById('termFilterLevel').value = 'ALL';
+      document.getElementById('termFilterField').value = 'ALL';
+      document.getElementById('termFilterFrequent').checked = false;
+      document.getElementById('termFilterKeyword').value = '';
+      renderTermsView();
+    }
+
+    function getLevelBadgeHtml(level) {
+      if (level === '定着済') {
+        return '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">🟢 定着済</span>';
+      } else if (level === '曖昧') {
+        return '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">🟡 曖昧</span>';
+      }
+      return '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700">🔴 要復習</span>';
+    }
+
+    function renderTermsView() {
+      document.getElementById('navTermCount').textContent = allTerms.length;
+      document.getElementById('termKpiTotal').textContent = allTerms.length;
+      document.getElementById('termKpiWeak').textContent = allTerms.filter(t => t.level === '要復習').length;
+      document.getElementById('termKpiVague').textContent = allTerms.filter(t => t.level === '曖昧').length;
+      document.getElementById('termKpiMastered').textContent = allTerms.filter(t => t.level === '定着済').length;
+
+      const levelFilter = document.getElementById('termFilterLevel').value;
+      const fieldFilter = document.getElementById('termFilterField').value;
+      const frequentOnly = document.getElementById('termFilterFrequent').checked;
+      const keyword = document.getElementById('termFilterKeyword').value.trim().toLowerCase();
+
+      const filtered = allTerms.filter(t => {
+        if (levelFilter === 'WEAK_OR_VAGUE') {
+          if (t.level !== '要復習' && t.level !== '曖昧') return false;
+        } else if (levelFilter !== 'ALL' && t.level !== levelFilter) {
+          return false;
+        }
+        if (fieldFilter !== 'ALL' && t.field !== fieldFilter) return false;
+        if (frequentOnly) {
+          const count = t.questionNos.split(',').map(s => s.trim()).filter(Boolean).length;
+          if (count < 2) return false;
+        }
+        if (keyword) {
+          const target = `${t.name} ${t.meaning} ${t.sources} ${t.minor} ${t.major}`.toLowerCase();
+          if (!target.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('termTableBody');
+      const cardList = document.getElementById('termCardList');
+      const emptyEl = document.getElementById('termEmptyState');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        cardList.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      // PCテーブル
+      tbody.innerHTML = filtered.map(t => {
+        const qCount = t.questionNos.split(',').map(s => s.trim()).filter(Boolean).length;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-3 text-xs font-bold text-slate-400">${t.id}</td>
+            <td class="py-3 px-3">
+              <div class="font-bold text-slate-900">${escapeHtml(t.name)}</div>
+              ${qCount >= 2 ? `<span class="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">🔥 頻出(${qCount}問)</span>` : ''}
+            </td>
+            <td class="py-3 px-3 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(t.meaning) || '<span class="text-slate-300">未入力</span>'}</td>
+            <td class="py-3 px-3">
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">${t.field}</span>
+              <div class="text-[11px] text-slate-500 mt-1">${escapeHtml(t.sources) || '-'}</div>
+            </td>
+            <td class="py-3 px-3 text-center">
+              <select onchange="quickChangeTermLevel('${t.id}', this.value)"
+                      class="border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold bg-white cursor-pointer">
+                <option value="要復習" ${t.level === '要復習' ? 'selected' : ''}>🔴 要復習</option>
+                <option value="曖昧" ${t.level === '曖昧' ? 'selected' : ''}>🟡 曖昧</option>
+                <option value="定着済" ${t.level === '定着済' ? 'selected' : ''}>🟢 定着済</option>
+              </select>
+            </td>
+            <td class="py-3 px-3 text-center space-x-1">
+              <button onclick="openEditTermModal('${t.id}')" class="px-2 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-50 rounded">編集</button>
+              <button onclick="handleDeleteTerm('${t.id}', '${escapeHtml(t.name)}')" class="px-2 py-1 text-xs font-bold text-rose-500 hover:bg-rose-50 rounded">削除</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // スマホカード
+      cardList.innerHTML = filtered.map(t => {
+        const qCount = t.questionNos.split(',').map(s => s.trim()).filter(Boolean).length;
+        return `
+          <div class="border border-slate-200 bg-white rounded-xl p-3.5 shadow-sm space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[10px] font-bold text-slate-400">${t.id}</span>
+                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${t.field}</span>
+                  ${qCount >= 2 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">🔥 頻出(${qCount}問)</span>` : ''}
+                </div>
+                <h3 class="text-base font-extrabold text-slate-900 mt-1">${escapeHtml(t.name)}</h3>
+              </div>
+              <select onchange="quickChangeTermLevel('${t.id}', this.value)"
+                      class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold bg-slate-50 shrink-0">
+                <option value="要復習" ${t.level === '要復習' ? 'selected' : ''}>🔴 要復習</option>
+                <option value="曖昧" ${t.level === '曖昧' ? 'selected' : ''}>🟡 曖昧</option>
+                <option value="定着済" ${t.level === '定着済' ? 'selected' : ''}>🟢 定着済</option>
+              </select>
+            </div>
+
+            <p class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg whitespace-pre-wrap leading-relaxed">
+              ${escapeHtml(t.meaning) || '解説未登録'}
+            </p>
+
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+              <span class="truncate max-w-[65%]">出典: ${escapeHtml(t.sources) || '手動登録'}</span>
+              <div class="space-x-2 shrink-0">
+                <button onclick="openEditTermModal('${t.id}')" class="font-bold text-indigo-600">編集</button>
+                <button onclick="handleDeleteTerm('${t.id}', '${escapeHtml(t.name)}')" class="font-bold text-rose-500">削除</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function quickChangeTermLevel(termId, newLevel) {
+      const target = allTerms.find(t => t.id === termId);
+      if (target) target.level = newLevel;
+      renderTermsView();
+
+      setSyncStatus('⏳ 理解度を保存中...', true);
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.terms) allTerms = res.terms;
+          setSyncStatus('● 理解度を更新しました');
+        })
+        .withFailureHandler(err => {
+          setSyncStatus('⚠️ 更新失敗', true);
+          alert('エラー: ' + err.message);
+        })
+        .updateTerm(termId, { level: newLevel, updateDate: true });
+    }
+
+    function handleDeleteTerm(termId, termName) {
+      if (!confirm(`用語「${termName}」を削除しますか？`)) return;
+      showLoader('削除中...');
+      google.script.run
+        .withSuccessHandler(res => {
+          allTerms = res.terms || [];
+          renderTermsView();
+          renderTable();
+          hideLoader();
+          setSyncStatus('● 用語を削除しました');
+        })
+        .withFailureHandler(err => {
+          hideLoader();
+          alert('削除エラー: ' + err.message);
+        })
+        .deleteTerm(termId);
+    }
+
+    // =========================================================
+    // 用語登録・編集モーダル操作
+    // =========================================================
+    function openTermModal() {
+      document.getElementById('termModalTitle').textContent = '新しい用語を登録する';
+      document.getElementById('tmEditId').value = '';
+      document.getElementById('tmQuestionNo').value = '';
+      document.getElementById('tmSource').value = '';
+      document.getElementById('tmLinkedBanner').classList.add('hidden');
+      document.getElementById('tmName').value = '';
+      document.getElementById('tmMeaning').value = '';
+      document.getElementById('tmField').value = 'テクノロジ系';
+      document.getElementById('tmMajor').value = '';
+      document.getElementById('tmMinor').value = '';
+      document.querySelector('input[name="tmLevel"][value="要復習"]').checked = true;
+      document.getElementById('termModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('tmName').focus(), 100);
+    }
+
+    function openTermFromQuestion(rowIndex) {
+      const q = allRecords.find(r => r.rowIndex === rowIndex);
+      if (!q) return;
+
+      openTermModal();
+      document.getElementById('termModalTitle').textContent = `No.${q.no} から用語を登録`;
+      document.getElementById('tmQuestionNo').value = q.no;
+      document.getElementById('tmSource').value = q.title;
+      document.getElementById('tmField').value = q.field || 'テクノロジ系';
+      document.getElementById('tmMajor').value = q.major || '';
+      document.getElementById('tmMinor').value = q.minor || '';
+
+      document.getElementById('tmLinkedBanner').classList.remove('hidden');
+      document.getElementById('tmLinkedText').textContent = `No.${q.no} (${q.title})`;
+    }
+
+    function openEditTermModal(termId) {
+      const t = allTerms.find(item => item.id === termId);
+      if (!t) return;
+
+      document.getElementById('termModalTitle').textContent = `用語を編集 (${t.id})`;
+      document.getElementById('tmEditId').value = t.id;
+      document.getElementById('tmQuestionNo').value = t.questionNos;
+      document.getElementById('tmSource').value = t.sources;
+
+      if (t.sources) {
+        document.getElementById('tmLinkedBanner').classList.remove('hidden');
+        document.getElementById('tmLinkedText').textContent = t.sources;
+      } else {
+        document.getElementById('tmLinkedBanner').classList.add('hidden');
+      }
+
+      document.getElementById('tmName').value = t.name;
+      document.getElementById('tmMeaning').value = t.meaning;
+      document.getElementById('tmField').value = t.field || 'テクノロジ系';
+      document.getElementById('tmMajor').value = t.major || '';
+      document.getElementById('tmMinor').value = t.minor || '';
+
+      const radio = document.querySelector(`input[name="tmLevel"][value="${t.level}"]`);
+      if (radio) radio.checked = true;
+
+      document.getElementById('termModal').classList.remove('hidden');
+    }
+
+    function closeTermModal() {
+      document.getElementById('termModal').classList.add('hidden');
+    }
+
+    function submitTermModal() {
+      const editId = document.getElementById('tmEditId').value;
+      const name = document.getElementById('tmName').value.trim();
+      if (!name) {
+        alert('用語名を入力してください。');
+        return;
+      }
+
+      const payload = {
+        name: name,
+        meaning: document.getElementById('tmMeaning').value.trim(),
+        field: document.getElementById('tmField').value,
+        major: document.getElementById('tmMajor').value.trim(),
+        minor: document.getElementById('tmMinor').value.trim(),
+        questionNo: document.getElementById('tmQuestionNo').value,
+        source: document.getElementById('tmSource').value,
+        level: document.querySelector('input[name="tmLevel"]:checked').value
+      };
+
+      closeTermModal();
+      showLoader('用語管理シートへ保存中...');
+
+      if (editId) {
+        google.script.run
+          .withSuccessHandler(res => {
+            allTerms = res.terms || [];
+            renderTermsView();
+            renderTable();
+            hideLoader();
+            setSyncStatus('● 用語を更新しました');
+          })
+          .withFailureHandler(err => {
+            hideLoader();
+            alert('更新エラー: ' + err.message);
+          })
+          .updateTerm(editId, payload);
+      } else {
+        google.script.run
+          .withSuccessHandler(res => {
+            allTerms = res.terms || [];
+            renderTermsView();
+            renderTable();
+            hideLoader();
+            setSyncStatus(res.merged
+              ? `● 既存用語「${name}」に関連問題を統合しました`
+              : `● 新規用語「${name}」を登録しました`
+            );
+          })
+          .withFailureHandler(err => {
+            hideLoader();
+            alert('保存エラー: ' + err.message);
+          })
+          .saveTerm(payload);
+      }
+    }
+
+    // =========================================================
+    // VIEW 3: フラッシュカード暗記ロジック
+    // =========================================================
+    function initFlashcards(shuffle = false) {
+      const levelFilter = document.getElementById('fcFilterLevel').value;
+      const fieldFilter = document.getElementById('fcFilterField').value;
+
+      let list = allTerms.filter(t => {
+        if (levelFilter === 'WEAK_OR_VAGUE') {
+          if (t.level !== '要復習' && t.level !== '曖昧') return false;
+        } else if (levelFilter !== 'ALL' && t.level !== levelFilter) {
+          return false;
+        }
+        if (fieldFilter !== 'ALL' && t.field !== fieldFilter) return false;
+        return true;
+      });
+
+      if (shuffle) {
+        list = [...list].sort(() => Math.random() - 0.5);
+      }
+
+      fcDeck = list;
+      fcIndex = 0;
+      fcFlipped = false;
+      renderFlashcard();
+    }
+
+    function renderFlashcard() {
+      const cardArea = document.getElementById('fcCardArea');
+      const emptyArea = document.getElementById('fcEmptyArea');
+      const progressWrap = document.getElementById('fcProgressWrap');
+
+      if (fcDeck.length === 0 || fcIndex >= fcDeck.length) {
+        cardArea.classList.add('hidden');
+        progressWrap.classList.add('hidden');
+        emptyArea.classList.remove('hidden');
+        return;
+      }
+
+      cardArea.classList.remove('hidden');
+      progressWrap.classList.remove('hidden');
+      emptyArea.classList.add('hidden');
+
+      const current = fcDeck[fcIndex];
+      const pct = Math.round(((fcIndex + 1) / fcDeck.length) * 100);
+
+      document.getElementById('fcCounter').textContent = `${fcIndex + 1} / ${fcDeck.length} 枚目`;
+      document.getElementById('fcProgressBar').style.width = `${pct}%`;
+      document.getElementById('fcCurrentLevelBadge').innerHTML = getLevelBadgeHtml(current.level);
+
+      document.getElementById('fcFieldBadge').textContent = current.field || '未分類';
+      const qCount = current.questionNos.split(',').map(s => s.trim()).filter(Boolean).length;
+      document.getElementById('fcFreqBadge').textContent = qCount >= 2 ? `🔥 過去問${qCount}回出現` : '';
+
+      document.getElementById('fcTermName').textContent = current.name;
+      document.getElementById('fcTermMeaning').textContent = current.meaning || '（意味・ポイント未登録）';
+      document.getElementById('fcTermSource').textContent = current.sources || '手動登録';
+
+      const backEl = document.getElementById('fcBackContent');
+      const hintEl = document.getElementById('fcTapHint');
+      if (fcFlipped) {
+        backEl.classList.remove('hidden');
+        hintEl.classList.add('hidden');
+      } else {
+        backEl.classList.add('hidden');
+        hintEl.classList.remove('hidden');
+      }
+    }
+
+    function flipFlashcard() {
+      fcFlipped = !fcFlipped;
+      renderFlashcard();
+    }
+
+    function answerFlashcard(newLevel) {
+      if (fcDeck.length === 0 || fcIndex >= fcDeck.length) return;
+      const current = fcDeck[fcIndex];
+
+      // ローカル更新して即座に次のカードへ
+      current.level = newLevel;
+      const globalTarget = allTerms.find(t => t.id === current.id);
+      if (globalTarget) globalTarget.level = newLevel;
+
+      fcIndex++;
+      fcFlipped = false;
+      renderFlashcard();
+      renderTermsView();
+
+      setSyncStatus(`⏳ 「${current.name}」を${newLevel}で保存中...`, true);
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.terms) allTerms = res.terms;
+          setSyncStatus(`● 「${current.name}」の理解度を更新しました`);
+        })
+        .withFailureHandler(err => {
+          setSyncStatus('⚠️ 保存失敗', true);
+        })
+        .updateTerm(current.id, { level: newLevel, updateDate: true });
+    }
+
+    // =========================================================
+    // CSVインポートモーダル（既存）
+    // =========================================================
+    function openImportModal() {
+      document.getElementById('importModal').classList.remove('hidden');
+    }
+
+    function closeImportModal() {
+      document.getElementById('importModal').classList.add('hidden');
+    }
+
+    function handleCsvUpload() {
+      const fileInput = document.getElementById('csvFileInput');
+      if (!fileInput.files || fileInput.files.length === 0) {
+        alert('CSVファイルを選択してください。');
+        return;
+      }
+      const mode = document.querySelector('input[name="importMode"]:checked').value;
+      const file = fileInput.files[0];
+      const reader = new FileReader();
+
+      reader.onload = function(e) {
+        const csvText = e.target.result;
+        closeImportModal();
+        showLoader('CSVをスプレッドシートへ書き込み中...');
+        google.script.run
+          .withSuccessHandler(res => {
+            allRecords = res.records || [];
+            allTerms = res.terms || [];
+            populateFilterOptions();
+            renderAll();
+            renderTermsView();
+            hideLoader();
+            setSyncStatus(`● インポート完了 (${allRecords.length}件)`);
+          })
+          .withFailureHandler(err => {
+            hideLoader();
+            alert('インポートエラー: ' + err.message);
+          })
+          .importCsvToSheet(csvText, mode);
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
